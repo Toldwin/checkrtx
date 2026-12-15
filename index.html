@@ -71,6 +71,15 @@
     <ul id="logList" class="log"></ul>
   </section>
 
+  <!-- Popup d'alerte : une FE est en stock (clignote jusqu'à fermeture) -->
+  <div id="feAlert" class="fe-alert" role="alertdialog" aria-modal="true" aria-labelledby="feAlertTitle" hidden>
+    <div class="fe-alert-card">
+      <h2 id="feAlertTitle">🚨 Founders Edition disponible !</h2>
+      <div id="feAlertBody"></div>
+      <button id="feAlertClose" type="button">Couper l'alarme et fermer</button>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

@@ -14,7 +14,7 @@ https://api.nvidia.partners/edge/product/search?page=N&limit=12&locale=fr-fr&cat
 - Toutes les cartes AIB (ASUS, Gigabyte, MSI…) sont vendues **bien au-dessus du prix de la FE** (~8 400 – 10 000 € pour la 5090 ; ~2 000 € et plus pour la 5080).
 - La **Founders Edition se repère par son prix < seuil** (par défaut **4 000 €** pour la 5090, **1 500 €** pour la 5080) et/ou par le flag `isFounderEdition` de l'API. Le champ « Seuil FE » édite le seuil de l'onglet affiché.
 - Une carte est **disponible** quand au moins un vendeur (LDLC, Materiel.net…) l'affiche `retailers[].isAvailable === true`. ⚠️ Ne pas se fier à `productAvailable` (faux partout) ni à `stock` (souvent 0 même sur des cartes achetables) : ce sont les flags par retailer qui reflètent le shop NVIDIA.
-- Quand une FE apparaît **et** qu'un de ses vendeurs l'affiche disponible, le site passe en alerte 🚨 (bandeau, titre d'onglet, bip/s) — l'alarme couvre **les deux** GPU : un bip par seconde si ne serait-ce qu'une des deux FE est en stock.
+- Quand une FE apparaît **et** qu'un de ses vendeurs l'affiche disponible, le site passe en alerte 🚨 (bandeau, titre d'onglet, bip/s, **popup rouge clignotant**) — l'alarme couvre **les deux** GPU : un bip par seconde si ne serait-ce qu'une des deux FE est en stock.
 
 ## Tableau du catalogue
 
@@ -67,6 +67,14 @@ Quand une FE est disponible, **un bip retentit par seconde** (3 notes ascendante
 - n'est pas coupée par une erreur réseau — réconciliation au check suivant.
 
 L'AudioContext est partagé et résilié (`resume()`) sur première interaction ou au moment du bip (politique d'autoplay de Chrome). Le mute est persisté entre les rechargements (`localStorage`).
+
+## Popup d'alerte FE (rouge clignotant)
+
+Au passage en stock d'une FE (transition false → true, y compris au premier relevé), un **gros popup rouge** s'affiche par-dessus un overlay assombri : nom des GPU concernés, prix « dès », lien d'achat direct chez le vendeur disponible et bouton de fermeture. La carte **clignote jusqu'à la fermeture** (bordure + halo alternent ~une fois par seconde, au rythme du bip ; désactivé avec `prefers-reduced-motion`).
+
+- Fermeture : bouton **« Couper l'alarme et fermer »** ou touche **Escape**.
+- Fermer le popup **coupe l'alarme sonore** (mute persisté en localStorage) — réactivable via le bouton 🔊 Son.
+- Le popup ne se re-déclenche pas à chaque check : il attend une **nouvelle** transition (FE repassée en épuisement puis remise en stock).
 
 ## Fichiers
 

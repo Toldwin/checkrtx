@@ -170,6 +170,76 @@ td.vendors a:hover { background: rgba(138, 180, 248, .12); }
 
 /* Journal */
 .log-section { padding: 20px 24px 40px; }
+
+/* ---------- Popup d'alerte FE (clignote jusqu'à fermeture) ---------- */
+.fe-alert {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(30, 6, 8, .75);
+}
+.fe-alert[hidden] { display: none; }
+
+.fe-alert-card {
+  max-width: 560px;
+  width: 100%;
+  padding: 28px 32px;
+  border-radius: 16px;
+  background: #2a0d10;
+  color: var(--text);
+  text-align: center;
+}
+
+/* Clignotement rouge : bordure + halo alternent ~une fois par seconde,
+   au rythme du bip. On animerie des properties composites (pas de layout). */
+@keyframes feBlink {
+  0%, 45% {
+    border-color: var(--red);
+    box-shadow: 0 0 0 6px rgba(248, 113, 113, .35), 0 0 60px rgba(248, 113, 113, .45);
+  }
+  55%, 100% {
+    border-color: #7f1d1d;
+    box-shadow: 0 0 0 2px rgba(248, 113, 113, .06), 0 0 20px rgba(248, 113, 113, .1);
+  }
+}
+.fe-alert-card {
+  border: 3px solid var(--red);
+  animation: feBlink 1s infinite;
+}
+
+@keyframes feBlinkBg {
+  0%, 45%   { background-color: rgba(248, 113, 113, .18); }
+  55%, 100% { background-color: rgba(248, 113, 113, .02); }
+}
+.fe-alert { animation: feBlinkBg 1s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fe-alert-card, .fe-alert { animation: none; }
+  .fe-alert-card { border-color: var(--red); box-shadow: 0 0 40px rgba(248, 113, 113, .4); }
+}
+
+.fe-alert-card h2 { margin: 0 0 14px; font-size: 26px; color: #fff; }
+#feAlertBody p { margin: 8px 0; font-size: 17px; }
+#feAlertBody a { color: #fca5a5; }
+
+#feAlertClose {
+  margin-top: 18px;
+  padding: 12px 26px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--red);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+#feAlertClose:hover { filter: brightness(1.15); }
+
+/* Log */
 .log { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
 .log li { padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 13px; display: flex; gap: 10px; align-items: baseline; }
 .log li:last-child { border-bottom: none; }

@@ -65,6 +65,9 @@ const els = {
   statChecks: $("statChecks"),
   catalogTitle: $("catalogTitle"),
   productsBody: $("productsBody"),
+  feAlert: $("feAlert"),
+  feAlertBody: $("feAlertBody"),
+  feAlertClose: $("feAlertClose"),
   logList: $("logList"),
   intervalInput: $("intervalInput"),
   thresholdInput: $("thresholdInput"),
@@ -237,6 +240,54 @@ function setActiveGpu(id) {
 
 tabButtons.forEach((btn) => btn.addEventListener("click", () => setActiveGpu(btn.dataset.gpu)));
 
+/* ---------- Popup d'alerte FE : gros carte rouge clignotante ----------
+   Apparait au passage « FE en stock » (transition false → true, y compris
+   au premier relevé). Elle clignote jusqu'à fermeture ; la fermer coupe
+   l'alarme sonore (mute persisté — le bouton Son peut la réactiver). */
+let prevAnyAvailable = false;
+
+function showFeAlert() {
+  const lines = GPU_TARGETS.filter((t) => gState(t.id).availableNow).map((t) => {
+    const g = gState(t.id);
+    const avail = g.feCandidates.filter(isPurchasable);
+    const cheapest = avail.reduce((m, p) => Math.min(m, parsePrice(p.productPrice)), Infinity);
+
+    // Premier lien d'achat trouvé parmi les vendeurs disponibles des FE.
+    let buyLink = null;
+    for (const p of avail) {
+      for (const r of Array.isArray(p.retailers) ? p.retailers : []) {
+        const href = retailerAvailable(r) ? (r.purchaseLink || r.directPurchaseLink) : null;
+        if (href) {
+          buyLink = `<a href="${escHtml(href)}" target="_blank" rel="noopener">${escHtml(retailerLabel(r.retailerName))}</a>`;
+          break;
+        }
+      }
+      if (buyLink) break;
+    }
+
+    return `<p>⭐ <strong>${t.label}</strong>` +
+      (Number.isFinite(cheapest) ? ` — dès ${fmtPrice(cheapest)}` : "") +
+      (buyLink ? ` · acheter chez ${buyLink}` : "") + "</p>";
+  });
+  els.feAlertBody.innerHTML = lines.join("") || "<p>Une Founders Edition est en stock.</p>";
+  els.feAlert.hidden = false;
+}
+
+function dismissFeAlert() {
+  els.feAlert.hidden = true;
+  // Fermer le popup coupe l'alarme sonore : on passe en mute (persisté).
+  state.muted = true;
+  localStorage.setItem("checkrtx.muted", "1");
+  renderMuteBtn();
+  stopAlarm();
+  addLog("info", "🚨 Popup fermé — alarme sonore désactivée (bouton 🔊 Son pour la réactiver).");
+}
+
+els.feAlertClose.addEventListener("click", dismissFeAlert);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !els.feAlert.hidden) dismissFeAlert();
+});
+
 /* ---------- Appel API (avec timeout) ---------- */
 async function fetchPage(page, gpuQuery) {
   const params = new URLSearchParams({
@@ -407,9 +458,14 @@ async function runCheck() {
     state.gpus[r.target.id].wasAvailable = g.availableNow;
   }
 
-  // --- Alarme : un bip/s si NEUF des deux FE est disponible ---
+  // --- Alarme : un bip/s si ne l'un des deux FE est disponible ---
   const anyAvailable = GPU_TARGETS.some((t) => gState(t.id).availableNow);
   syncAlarm(anyAvailable);
+
+  // --- Popup clignotant au passage en stock (transition false → true) ---
+  if (anyAvailable && !prevAnyAvailable) showFeAlert();
+  prevAnyAvailable = anyAvailable;
+
   document.title = anyAvailable ? "✅ Founders Edition DISPONIBLE !" : "⏳ CheckRTX — surveillance…";
 
   if (results.every((r) => r.ok)) addLog("ok", `Vérification #${state.checkCount} — ${parts.join(" · ")}.`);
