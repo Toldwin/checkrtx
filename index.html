@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CheckRTX — RTX 5090 FE</title>
+  <title>CheckRTX — RTX 5090 &amp; 5080 FE</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
 </head>
@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="logo">⏱️</span>
-      <h1>CheckRTX <small>· RTX 5090 Founders Edition</small></h1>
+      <h1>CheckRTX <small>· RTX 5090 &amp; 5080 Founders Edition</small></h1>
     </div>
     <div class="controls">
       <label>Intervalle <input type="number" id="intervalInput" min="5" max="600" value="20" /> s</label>
@@ -19,6 +19,12 @@
       <button id="checkNowBtn" title="Forcer une vérification immédiate">Vérifier maintenant</button>
     </div>
   </header>
+
+  <!-- Onglets GPU : chaque onglet affiche le catalogue d'une FE ; les deux sont relevés à chaque cycle -->
+  <nav class="gpu-tabs" id="gpuTabs" role="tablist" aria-label="Catalogue surveillé">
+    <button type="button" role="tab" data-gpu="rtx5090" title="RTX 5090 Founders Edition (seuil par défaut 4000 €)">🖥️ RTX 5090 FE</button>
+    <button type="button" role="tab" data-gpu="rtx5080" title="RTX 5080 Founders Edition (seuil par défaut 1500 €)">🖥️ RTX 5080 FE</button>
+  </nav>
 
   <!-- Bandeau de statut -->
   <section id="statusBanner" class="banner waiting">
@@ -46,7 +52,7 @@
 
   <!-- Tableau des produits -->
   <section class="products-section">
-    <h3>Catalogue RTX 5090 <small class="muted">(trié par prix croissant — la FE se repère au prix)</small></h3>
+    <h3><span id="catalogTitle">Catalogue RTX 5090</span> <small class="muted">(trié par prix croissant — la FE se repère au prix)</small></h3>
     <div class="table-wrap">
       <table id="productsTable">
         <thead>

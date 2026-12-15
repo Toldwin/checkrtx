@@ -58,6 +58,29 @@ body {
 }
 .controls button:hover { filter: brightness(1.1); }
 
+/* Onglets GPU (RTX 5090 / RTX 5080) */
+.gpu-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 14px 24px 0;
+}
+.gpu-tabs button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+}
+.gpu-tabs button:hover { color: var(--text); background: var(--panel-2); }
+.gpu-tabs button.active {
+  color: var(--text);
+  background: linear-gradient(180deg, var(--panel-2) 0%, var(--bg) 100%);
+  border-bottom: 2px solid var(--accent);
+}
+
 /* Bandeau statut */
 .banner {
   margin: 24px 24px 0;

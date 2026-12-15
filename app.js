@@ -1,10 +1,12 @@
 /* ============================================================
-   CheckRTX — surveillance de disponibilité RTX 5090 Founders Edition
+   CheckRTX — surveillance de disponibilité RTX 5090 & 5080 Founders Edition
    Interroge l'API NVIDIA (directement depuis le navigateur : les
    headers + empreinte TLS du navigateur suffisent à ne pas être
    bloqué par Akamai). Toutes les 20 s, on parcourt les pages du
-   catalogue RTX 5090 ; la FE se repère à son prix (< seuil) — les
-   cartes AIB sont toutes vendues bien au-dessus de 4000 €.
+   catalogue des deux GPU ; la FE se repère à son prix (< seuil) —
+   les cartes AIB sont toutes vendues bien au-dessus (4000 € pour
+   la 5090, 1500 € pour la 5080). Les onglets de la page choisissent
+   le catalogue affiché ; l'alarme couvre les deux.
    ============================================================ */
 
 "use strict";
@@ -13,19 +15,39 @@ const API_BASE = "https://api.nvidia.partners/edge/product/search";
 const REQUEST_TIMEOUT_MS = 12000; // timeout par requête HTTP
 const MAX_PAGES = 30;             // garde-fou de pagination
 
+/* ---------- Cibles surveillées (un onglet par GPU) ---------- */
+const GPU_TARGETS = [
+  { id: "rtx5090", gpu: "RTX 5090", label: "RTX 5090 FE", defaultThreshold: 4000 },
+  { id: "rtx5080", gpu: "RTX 5080", label: "RTX 5080 FE", defaultThreshold: 1500 },
+];
+
 /* ---------- État global ---------- */
+const initialTab = (() => {
+  const saved = localStorage.getItem("checkrtx.tab");
+  return GPU_TARGETS.some((t) => t.id === saved) ? saved : "rtx5090";
+})();
+
 const state = {
   intervalMs: 20000,
-  feThreshold: 4000,
+  activeGpu: initialTab, // onglet affiché (persisté) ; l'alarme couvre les deux
   muted: localStorage.getItem("checkrtx.muted") === "1", // persisté entre les rechargements
   timerId: null,
   progressTimer: null,
   checkCount: 0,
   lastCheckAt: null,
-  everAvailable: false,   // la FE a-t-elle déjà été vue disponible ? (pour l'alerte)
-  availableNow: false,
   fetching: false,
+  /* Un état par cible : seuil (éditable), derniers produits, candidats FE, dispo */
+  gpus: Object.fromEntries(GPU_TARGETS.map((t) => [t.id, {
+    threshold: t.defaultThreshold,
+    products: [],
+    feCandidates: [],
+    availableNow: false,
+    fetchedAt: null,
+  }])),
 };
+
+const activeTarget = () => GPU_TARGETS.find((t) => t.id === state.activeGpu);
+const gState = (id) => state.gpus[id];
 
 /* ---------- DOM ---------- */
 const $ = (id) => document.getElementById(id);
@@ -41,6 +63,7 @@ const els = {
   statCheapest: $("statCheapest"),
   statFeCount: $("statFeCount"),
   statChecks: $("statChecks"),
+  catalogTitle: $("catalogTitle"),
   productsBody: $("productsBody"),
   logList: $("logList"),
   intervalInput: $("intervalInput"),
@@ -180,21 +203,49 @@ soundBtn.addEventListener("click", () => {
   localStorage.setItem("checkrtx.muted", state.muted ? "1" : "0");
   renderMuteBtn();
   if (state.muted) { stopAlarm(); addLog("info", "🔇 Son coupé."); }
-  else { beep(0.25); syncAlarm(state.availableNow); addLog("info", "🔊 Son activé — un bip par seconde quand la FE est disponible."); }
+  else {
+    beep(0.25);
+    const anyAvailable = GPU_TARGETS.some((t) => gState(t.id).availableNow);
+    syncAlarm(anyAvailable);
+    addLog("info", "🔊 Son activé — un bip par seconde quand une FE est disponible.");
+  }
 });
 
 renderMuteBtn();
 document.querySelector(".controls").appendChild(soundBtn);
 
+/* --- Onglets de GPU (RTX 5090 / RTX 5080) --- */
+const tabButtons = Array.from(document.querySelectorAll("#gpuTabs button[data-gpu]"));
+
+function renderGpuTabs() {
+  for (const btn of tabButtons) {
+    const on = btn.dataset.gpu === state.activeGpu;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+  }
+}
+
+function setActiveGpu(id) {
+  if (!gState(id)) return;
+  state.activeGpu = id;
+  localStorage.setItem("checkrtx.tab", id);
+  // Le champ « Seuil FE » édite le seuil de l'onglet affiché.
+  els.thresholdInput.value = String(gState(id).threshold);
+  renderGpuTabs();
+  renderActive();
+}
+
+tabButtons.forEach((btn) => btn.addEventListener("click", () => setActiveGpu(btn.dataset.gpu)));
+
 /* ---------- Appel API (avec timeout) ---------- */
-async function fetchPage(page) {
+async function fetchPage(page, gpuQuery) {
   const params = new URLSearchParams({
     page: String(page),
     limit: "12",
     locale: "fr-fr",
     category: "GPU",
     sorting: "fp",
-    gpu: "RTX 5090",
+    gpu: gpuQuery,
   });
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
@@ -210,10 +261,10 @@ async function fetchPage(page) {
   }
 }
 
-async function fetchAllProducts() {
+async function fetchAllProducts(gpuQuery) {
   const products = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const json = await fetchPage(page);
+    const json = await fetchPage(page, gpuQuery);
     const details = (json.searchedProducts && json.searchedProducts.productDetails) || [];
     for (const p of details) products.push(p);
     if (!details.length) break; // plus de pages
@@ -222,12 +273,12 @@ async function fetchAllProducts() {
 }
 
 /* ---------- Rendu du tableau ---------- */
-function renderProducts(products) {
+function renderProducts(products, threshold) {
   const sorted = [...products].sort((a, b) => parsePrice(a.productPrice) - parsePrice(b.productPrice));
   els.productsBody.innerHTML = "";
   for (const p of sorted) {
     const price = parsePrice(p.productPrice);
-    const isFe = Number.isFinite(price) && price < state.feThreshold;
+    const isFe = Number.isFinite(price) && price < threshold;
     const retailers = Array.isArray(p.retailers) ? p.retailers : [];
     const availRets = retailers.filter(retailerAvailable);
 
@@ -265,76 +316,107 @@ function renderProducts(products) {
   }
 }
 
-/* ---------- Boucle principale ---------- */
-async function runCheck() {
-  if (state.fetching) return;
-  state.fetching = true;
-  const startedAt = Date.now();
-  let status, detail, kind;
-  try {
-    const products = await fetchAllProducts();
+/* ---------- Détection FE d'une cible (flag isFounderEdition et/ou prix < seuil) ---------- */
+function computeFe(g) {
+  g.feCandidates = g.products.filter((p) => {
+    const price = parsePrice(p.productPrice);
+    return p.isFounderEdition === true || (Number.isFinite(price) && price < g.threshold);
+  });
+  // Une FE est disponible si l'un de ses vendeurs l'affiche isAvailable.
+  g.availableNow = g.feCandidates.some(isPurchasable);
+}
 
-    state.checkCount++;
-    state.lastCheckAt = new Date();
+/* ---------- Rendu de l'onglet affiché (stats + bandeau + tableau) ---------- */
+function renderActive() {
+  const target = activeTarget();
+  const g = gState(target.id);
 
-    // --- Détection FE : flag isFounderEdition et/ou prix < seuil ---
-    const feCandidates = products.filter((p) => {
-      const price = parsePrice(p.productPrice);
-      return p.isFounderEdition === true || (Number.isFinite(price) && price < state.feThreshold);
-    });
-    // Une FE est disponible si l'un de ses vendeurs l'affiche isAvailable.
-    const feAvailable = feCandidates.some(isPurchasable);
+  els.catalogTitle.textContent = `Catalogue ${target.gpu}`;
+  els.statProducts.textContent = String(g.products.length);
+  const prices = g.products.map((p) => parsePrice(p.productPrice)).filter(Number.isFinite);
+  els.statCheapest.textContent = prices.length ? fmtPrice(Math.min(...prices)) : "—";
+  els.statFeCount.textContent = String(g.feCandidates.length);
 
-    // --- Stats ---
-    const prices = products.map((p) => parsePrice(p.productPrice)).filter(Number.isFinite);
-    els.statProducts.textContent = String(products.length);
-    els.statCheapest.textContent = prices.length ? fmtPrice(Math.min(...prices)) : "—";
-    els.statFeCount.textContent = String(feCandidates.length);
-    els.statChecks.textContent = String(state.checkCount);
+  renderProducts(g.products, g.threshold);
 
-    renderProducts(products);
-
-    // --- Bandeau de statut ---
-    if (feAvailable) {
-      kind = "available";
-      status = "🚨 RTX 5090 Founders Edition DISPONIBLE !";
-      const cheapestFe = feCandidates.reduce((m, p) => Math.min(m, parsePrice(p.productPrice)), Infinity);
-      detail = `Prix : ${fmtPrice(cheapestFe)} — achète vite !`;
-    } else if (feCandidates.length > 0) {
-      kind = "waiting";
-      status = "👀 Founders Edition détectée au catalogue…";
-      detail = `${feCandidates.length} produit(s) sous ${fmtPrice(state.feThreshold)} mais hors stock pour l'instant.`;
-    } else {
-      kind = "waiting";
-      status = "Surveillance active — FE introuvable (épuisée ou absente du catalogue)";
-      detail = `${products.length} produits RTX 5090 listés, tous au-dessus de ${fmtPrice(state.feThreshold)}.`;
-    }
-
-    // --- Changement d'état : alerte sonore + titre ---
-    const wasAvailable = state.availableNow;
-    if (feAvailable && !wasAvailable) addLog("ok", "✅ PASSAGE EN DISPONIBLE — RTX 5090 FE en stock !");
-    else if (!feAvailable && wasAvailable) addLog("info", "⬇️ Retour à l'épuisement de la FE.");
-    else addLog("ok", `Vérification #${state.checkCount} — ${products.length} produits, ${feCandidates.length} candidat(s) FE.`);
-
-    // Sonnerie : un bip par seconde tant que la FE est dispo.
-    // Réconciliation à chaque check (et sur le toggle mute) ; en cas d'erreur
-    // réseau on ne coupe pas l'alarme en cours — elle sera réconciliée au
-    // prochain check réussi.
-    state.availableNow = feAvailable;
-    syncAlarm(feAvailable);
-    document.title = feAvailable ? "✅ RTX 5090 FE DISPONIBLE !" : "⏳ CheckRTX — surveillance…";
-  } catch (e) {
-    kind = "error";
-    status = "Erreur lors de la vérification";
-    detail = `${e && e.name === "AbortError" ? "Timeout (" + REQUEST_TIMEOUT_MS + " ms)" : String(e && e.message || e)} — nouvelle tentative dans ${Math.round(state.intervalMs / 1000)} s.`;
-    addLog("err", `Échec de la vérification : ${detail}`);
+  // --- Bandeau de statut (cible affichée) ---
+  let kind, status, detail;
+  if (g.availableNow) {
+    kind = "available";
+    status = `🚨 ${target.label} DISPONIBLE !`;
+    const cheapestFe = g.feCandidates.reduce((m, p) => Math.min(m, parsePrice(p.productPrice)), Infinity);
+    detail = Number.isFinite(cheapestFe) ? `Prix : ${fmtPrice(cheapestFe)} — achète vite !` : "Une Founders Edition est en stock chez un vendeur.";
+  } else if (g.feCandidates.length > 0) {
+    kind = "waiting";
+    status = `👀 Founders Edition détectée au catalogue…`;
+    detail = `${g.feCandidates.length} produit(s) sous ${fmtPrice(g.threshold)} mais hors stock pour l'instant.`;
+  } else if (!g.products.length && !g.fetchedAt) {
+    kind = "waiting";
+    status = "En attente de la première vérification…";
+    detail = `Premier relevé du catalogue ${target.gpu} en cours.`;
+  } else {
+    kind = "waiting";
+    status = "Surveillance active — FE introuvable (épuisée ou absente du catalogue)";
+    detail = `${g.products.length} produits ${target.gpu} listés, tous au-dessus de ${fmtPrice(g.threshold)}.`;
   }
 
   els.banner.className = "banner " + kind;
   els.statusIcon.textContent = kind === "available" ? "🚨" : kind === "error" ? "⚠️" : "⏳";
   els.statusTitle.textContent = status;
   els.statusDetail.textContent = detail;
-  if (state.lastCheckAt) {
+}
+
+/* ---------- Boucle principale ---------- */
+async function runCheck() {
+  if (state.fetching) return;
+  state.fetching = true;
+  const startedAt = Date.now();
+  state.checkCount++;
+  state.lastCheckAt = new Date();
+  els.statChecks.textContent = String(state.checkCount);
+
+  // Les deux GPU sont relevés à chaque cycle (en parallèle), même si un seul
+  // onglet est affiché : l'alarme doit couvrir les deux Founders Edition.
+  const results = await Promise.all(GPU_TARGETS.map(async (target) => {
+    const g = gState(target.id);
+    try {
+      g.products = await fetchAllProducts(target.gpu);
+      computeFe(g);
+      g.fetchedAt = new Date();
+      return { target, ok: true };
+    } catch (e) {
+      g.fetchedAt = null;
+      const msg = e && e.name === "AbortError" ? `timeout (${REQUEST_TIMEOUT_MS} ms)` : String((e && e.message) || e);
+      addLog("err", `${target.label} — échec du relevé : ${msg}`);
+      return { target, ok: false };
+    }
+  }));
+
+  // --- Journaux de transition par cible + résumé du cycle ---
+  const parts = [];
+  for (const r of results) {
+    const g = gState(r.target.id);
+    if (!r.ok) { parts.push(`${r.target.gpu} : échec`); continue; }
+    parts.push(`${r.target.gpu} : ${g.products.length} produits, ${g.feCandidates.length} candidat(s) FE`);
+    // Changement d'état FE de cette cible.
+    if (g.availableNow && !state.gpus[r.target.id].wasAvailable) {
+      addLog("ok", `✅ PASSAGE EN DISPONIBLE — ${r.target.label} en stock !`);
+    } else if (!g.availableNow && state.gpus[r.target.id].wasAvailable) {
+      addLog("info", `⬇️ Retour à l'épuisement de la ${r.target.label}.`);
+    }
+    state.gpus[r.target.id].wasAvailable = g.availableNow;
+  }
+
+  // --- Alarme : un bip/s si NEUF des deux FE est disponible ---
+  const anyAvailable = GPU_TARGETS.some((t) => gState(t.id).availableNow);
+  syncAlarm(anyAvailable);
+  document.title = anyAvailable ? "✅ Founders Edition DISPONIBLE !" : "⏳ CheckRTX — surveillance…";
+
+  if (results.every((r) => r.ok)) addLog("ok", `Vérification #${state.checkCount} — ${parts.join(" · ")}.`);
+  else addLog("err", `Vérification #${state.checkCount} — ${parts.join(" · ")}.`);
+
+  renderActive();
+  if (els.lastCheck.textContent !== undefined) {
     els.lastCheck.textContent = `Dernière vérification : ${fmtTime(state.lastCheckAt)} (${Date.now() - startedAt} ms)`;
   }
   state.fetching = false;
@@ -375,12 +457,15 @@ els.intervalInput.addEventListener("change", () => {
   scheduleNext();
 });
 els.thresholdInput.addEventListener("change", () => {
-  const v = Math.max(100, Number(els.thresholdInput.value) || 4000);
-  state.feThreshold = v;
-  addLog("info", `Seuil FE réglé sur ${v} €.`);
+  const g = gState(state.activeGpu);
+  const v = Math.max(100, Number(els.thresholdInput.value) || g.threshold);
+  g.threshold = v;
+  addLog("info", `Seuil FE ${activeTarget().gpu} réglé sur ${v} €.`);
+  renderActive(); // re-badge les lignes FE au nouveau seuil
 });
 els.checkNowBtn.addEventListener("click", runCheck);
 
 /* ---------- Démarrage ---------- */
-addLog("info", "Démarrage de la surveillance RTX 5090 FE (toutes les 20 s).");
+setActiveGpu(state.activeGpu); // synchronise classes d'onglets + champ seuil de l'onglet restauré
+addLog("info", "Démarrage de la surveillance RTX 5090 & 5080 FE (toutes les 20 s).");
 runCheck();

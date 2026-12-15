@@ -1,8 +1,8 @@
-# CheckRTX — surveillance RTX 5090 Founders Edition
+# CheckRTX — surveillance RTX 5090 & 5080 Founders Edition
 
 🔗 **Démo en ligne : https://toldwin.github.io/checkrtx/**
 
-Site web qui vérifie **toutes les 20 secondes** si une RTX 5090 FE est disponible, via le web service NVIDIA :
+Site web qui vérifie **toutes les 20 secondes** si une RTX 5090 FE (et une RTX 5080 FE) est disponible, via le web service NVIDIA :
 
 ```
 https://api.nvidia.partners/edge/product/search?page=N&limit=12&locale=fr-fr&category=GPU&sorting=fp&gpu=RTX 5090
@@ -10,10 +10,11 @@ https://api.nvidia.partners/edge/product/search?page=N&limit=12&locale=fr-fr&cat
 
 ## Principe de détection
 
-- Toutes les cartes RTX 5090 AIB (ASUS, Gigabyte, MSI…) sont vendues **bien au-dessus de 4 000 €** (~8 400 – 10 000 €).
-- La **Founders Edition se repère par son prix < 4 000 €** et/ou par le flag `isFounderEdition` de l'API.
+- Deux **onglets** : RTX 5090 FE et RTX 5080 FE. Les catalogues des deux GPU sont relevés à chaque cycle (les requêtes tournent en parallèle), quel que soit l'onglet affiché ; l'onglet choisi ne change que l'affichage (il est persisté).
+- Toutes les cartes AIB (ASUS, Gigabyte, MSI…) sont vendues **bien au-dessus du prix de la FE** (~8 400 – 10 000 € pour la 5090 ; ~2 000 € et plus pour la 5080).
+- La **Founders Edition se repère par son prix < seuil** (par défaut **4 000 €** pour la 5090, **1 500 €** pour la 5080) et/ou par le flag `isFounderEdition` de l'API. Le champ « Seuil FE » édite le seuil de l'onglet affiché.
 - Une carte est **disponible** quand au moins un vendeur (LDLC, Materiel.net…) l'affiche `retailers[].isAvailable === true`. ⚠️ Ne pas se fier à `productAvailable` (faux partout) ni à `stock` (souvent 0 même sur des cartes achetables) : ce sont les flags par retailer qui reflètent le shop NVIDIA.
-- Quand une FE apparaît **et** qu'un de ses vendeurs l'affiche disponible, le site passe en alerte 🚨 (bandeau, titre d'onglet, bip/s).
+- Quand une FE apparaît **et** qu'un de ses vendeurs l'affiche disponible, le site passe en alerte 🚨 (bandeau, titre d'onglet, bip/s) — l'alarme couvre **les deux** GPU : un bip par seconde si ne serait-ce qu'une des deux FE est en stock.
 
 ## Tableau du catalogue
 
@@ -49,9 +50,14 @@ Mise à jour : pousser sur `main`, Pages se redéploie automatiquement.
 ## Réglages (barre du haut)
 
 - **Intervalle** : fréquence de vérification (défaut 20 s).
-- **Seuil FE** : prix max pour qu'un produit soit considéré comme une FE (défaut 4000 €).
+- **Seuil FE** : prix max pour qu'un produit soit considéré comme une FE — s'applique à l'onglet affiché (4000 € par défaut sur 5090, 1500 € sur 5080).
 - **Vérifier maintenant** : force un check immédiat.
 - **🔊/🔇 Son** : coupe/réactive la sonnerie (persisté en localStorage).
+
+## Onglets GPU
+
+- « 🖥️ RTX 5090 FE » / « 🖥️ RTX 5080 FE » sous l'en-tête : affichent le catalogue et le statut de la cible choisie.
+- L'onglet actif est **persisté** (localStorage) ; les deux catalogues restent relevés à chaque cycle.
 
 ## Sonnerie
 
