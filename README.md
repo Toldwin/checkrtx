@@ -76,6 +76,11 @@ Au passage en stock d'une FE (transition false → true, y compris au premier re
 - Fermer le popup **coupe l'alarme sonore** (mute persisté en localStorage) — réactivable via le bouton 🔊 Son.
 - Le popup ne se re-déclenche pas à chaque check : il attend une **nouvelle** transition (FE repassée en épuisement puis remise en stock).
 
+## Bouton de test (pied de page, discret)
+
+- « 🧪 Tester l'alerte » (petit bouton atténué sous le journal) : déclare une FE disponible sur **l'onglet affiché** sans attendre le stock réel — déclenche immédiatement le popup clignotant + l'alarme.
+- La simulation survit aux cycles suivants (la carte factice est ré-injectée à chaque relevé) ; recliquer arrête la simulation et réconcilie l'état (bandeau, alarme).
+
 ## Fichiers
 
 | Fichier      | Rôle                                        |

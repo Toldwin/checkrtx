@@ -171,6 +171,26 @@ td.vendors a:hover { background: rgba(138, 180, 248, .12); }
 /* Journal */
 .log-section { padding: 20px 24px 40px; }
 
+/* Pied de page — bouton de test discret (opacity basse tant que hover/ON) */
+.page-foot { padding: 6px 24px 36px; text-align: center; }
+#simBtn {
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  opacity: 0.5;
+}
+#simBtn:hover { opacity: 1; color: var(--text); background: var(--panel); }
+#simBtn.on {
+  opacity: 1;
+  color: var(--red);
+  border-style: solid;
+  border-color: rgba(248, 113, 113, .6);
+}
+
 /* ---------- Popup d'alerte FE (clignote jusqu'à fermeture) ---------- */
 .fe-alert {
   position: fixed;

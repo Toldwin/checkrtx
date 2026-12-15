@@ -68,6 +68,7 @@ const els = {
   feAlert: $("feAlert"),
   feAlertBody: $("feAlertBody"),
   feAlertClose: $("feAlertClose"),
+  simBtn: $("simBtn"),
   logList: $("logList"),
   intervalInput: $("intervalInput"),
   thresholdInput: $("thresholdInput"),
@@ -288,6 +289,55 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !els.feAlert.hidden) dismissFeAlert();
 });
 
+/* ---------- Bouton de test (pied de page, discret) : simule une FE dispo ---
+   Déclare une Founders Edition disponible sur l'onglet AFFICHÉ sans attendre
+   le stock réel : déclenche immédiatement le popup clignotant + l'alarme.
+   La simulation survit aux cycles suivants (ré-injection dans computeFe) et
+   s'arrête en recliquant le bouton. */
+const SIM_PRICES = { rtx5090: "1849,00 €", rtx5080: "899,00 €" };
+
+function makeSimProduct(target) {
+  return {
+    __sim: true,
+    displayName: `${target.gpu} Founders Edition — SIMULATION`,
+    productPrice: SIM_PRICES[target.id] || "—",
+    isFounderEdition: true,
+    retailers: [{
+      retailerName: "NVIDIA Shop (test)",
+      isAvailable: true,
+      purchaseLink: "https://www.nvidia.com/fr-fr/shop/geforce/gpu/",
+    }],
+  };
+}
+
+function renderTestBtn() {
+  const on = gState(state.activeGpu).simulated;
+  els.simBtn.classList.toggle("on", on);
+  els.simBtn.textContent = on
+    ? "🧪 Simulation FE : ON — cliquer pour arrêter"
+    : "🧪 Tester l'alerte (simuler une FE disponible)";
+}
+
+els.simBtn.addEventListener("click", () => {
+  const t = activeTarget();
+  const g = gState(t.id);
+  if (g.simulated) {
+    g.simulated = false;
+    g.__simProduct = null;
+    g.products = g.products.filter((p) => !p.__sim);
+    computeFe(g);
+    addLog("info", `🧪 Simulation ${t.label} arrêtée.`);
+  } else {
+    g.simulated = true;
+    g.__simProduct = makeSimProduct(t);
+    if (!g.products.includes(g.__simProduct)) g.products.push(g.__simProduct);
+    computeFe(g);
+    addLog("ok", `🧪 ${t.label} déclarée disponible (test de l'alerte : popup + alarme).`);
+  }
+  reconcileAvailability();
+  renderActive();
+});
+
 /* ---------- Appel API (avec timeout) ---------- */
 async function fetchPage(page, gpuQuery) {
   const params = new URLSearchParams({
@@ -369,6 +419,11 @@ function renderProducts(products, threshold) {
 
 /* ---------- Détection FE d'une cible (flag isFounderEdition et/ou prix < seuil) ---------- */
 function computeFe(g) {
+  // Simulation active ? Le fetch remplace products à chaque cycle : on
+  // ré-injecte la carte factice (même référence) pour qu'elle survive.
+  if (g.simulated && g.__simProduct && !g.products.includes(g.__simProduct)) {
+    g.products.push(g.__simProduct);
+  }
   g.feCandidates = g.products.filter((p) => {
     const price = parsePrice(p.productPrice);
     return p.isFounderEdition === true || (Number.isFinite(price) && price < g.threshold);
@@ -415,6 +470,29 @@ function renderActive() {
   els.statusIcon.textContent = kind === "available" ? "🚨" : kind === "error" ? "⚠️" : "⏳";
   els.statusTitle.textContent = status;
   els.statusDetail.textContent = detail;
+
+  renderTestBtn(); // l'état du bouton de test dépend de l'onglet affiché
+}
+
+/* ---------- Réconciliation des disponibilités (fin de cycle + bouton test) ---
+   Journaux de transition par cible, alarme bip/s si l'un des deux FE est en
+   stock, popup au passage false → true, titre d'onglet. */
+function reconcileAvailability() {
+  for (const t of GPU_TARGETS) {
+    const g = gState(t.id);
+    if (g.availableNow && !g.wasAvailable) addLog("ok", `✅ PASSAGE EN DISPONIBLE — ${t.label} en stock !`);
+    else if (!g.availableNow && g.wasAvailable) addLog("info", `⬇️ Retour à l'épuisement de la ${t.label}.`);
+    g.wasAvailable = g.availableNow;
+  }
+
+  const anyAvailable = GPU_TARGETS.some((t) => gState(t.id).availableNow);
+  syncAlarm(anyAvailable);
+
+  // Popup clignotant au passage en stock (transition false → true).
+  if (anyAvailable && !prevAnyAvailable) showFeAlert();
+  prevAnyAvailable = anyAvailable;
+
+  document.title = anyAvailable ? "✅ Founders Edition DISPONIBLE !" : "⏳ CheckRTX — surveillance…";
 }
 
 /* ---------- Boucle principale ---------- */
@@ -443,30 +521,15 @@ async function runCheck() {
     }
   }));
 
-  // --- Journaux de transition par cible + résumé du cycle ---
+  // --- Résumé du cycle (les journaux de transition sont dans reconcile) ---
   const parts = [];
   for (const r of results) {
     const g = gState(r.target.id);
     if (!r.ok) { parts.push(`${r.target.gpu} : échec`); continue; }
     parts.push(`${r.target.gpu} : ${g.products.length} produits, ${g.feCandidates.length} candidat(s) FE`);
-    // Changement d'état FE de cette cible.
-    if (g.availableNow && !state.gpus[r.target.id].wasAvailable) {
-      addLog("ok", `✅ PASSAGE EN DISPONIBLE — ${r.target.label} en stock !`);
-    } else if (!g.availableNow && state.gpus[r.target.id].wasAvailable) {
-      addLog("info", `⬇️ Retour à l'épuisement de la ${r.target.label}.`);
-    }
-    state.gpus[r.target.id].wasAvailable = g.availableNow;
   }
 
-  // --- Alarme : un bip/s si ne l'un des deux FE est disponible ---
-  const anyAvailable = GPU_TARGETS.some((t) => gState(t.id).availableNow);
-  syncAlarm(anyAvailable);
-
-  // --- Popup clignotant au passage en stock (transition false → true) ---
-  if (anyAvailable && !prevAnyAvailable) showFeAlert();
-  prevAnyAvailable = anyAvailable;
-
-  document.title = anyAvailable ? "✅ Founders Edition DISPONIBLE !" : "⏳ CheckRTX — surveillance…";
+  reconcileAvailability();
 
   if (results.every((r) => r.ok)) addLog("ok", `Vérification #${state.checkCount} — ${parts.join(" · ")}.`);
   else addLog("err", `Vérification #${state.checkCount} — ${parts.join(" · ")}.`);
