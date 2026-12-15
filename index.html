@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CheckRTX — RTX 5090 FE</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">⏱️</span>
+      <h1>CheckRTX <small>· RTX 5090 Founders Edition</small></h1>
+    </div>
+    <div class="controls">
+      <label>Intervalle <input type="number" id="intervalInput" min="5" max="600" value="20" /> s</label>
+      <label>Seuil FE <input type="number" id="thresholdInput" min="100" max="4000" step="50" value="4000" /> €</label>
+      <button id="checkNowBtn" title="Forcer une vérification immédiate">Vérifier maintenant</button>
+    </div>
+  </header>
+
+  <!-- Bandeau de statut -->
+  <section id="statusBanner" class="banner waiting">
+    <div class="banner-left">
+      <span id="statusIcon" class="status-icon">⏳</span>
+      <div>
+        <h2 id="statusTitle">Démarrage de la surveillance…</h2>
+        <p id="statusDetail">Première vérification en cours.</p>
+      </div>
+    </div>
+    <div class="banner-right">
+      <div id="nextCheckLabel">Prochaine vérification : —</div>
+      <div class="progress"><div id="progressBar"></div></div>
+      <div id="lastCheck" class="muted">Dernière vérification : jamais</div>
+    </div>
+  </section>
+
+  <!-- Stats -->
+  <section class="stats">
+    <div class="stat-card"><span class="stat-value" id="statProducts">—</span><span class="stat-label">produits listés</span></div>
+    <div class="stat-card"><span class="stat-value" id="statCheapest">—</span><span class="stat-label">prix le plus bas</span></div>
+    <div class="stat-card"><span class="stat-value" id="statFeCount">—</span><span class="stat-label">candidats FE (&lt; seuil)</span></div>
+    <div class="stat-card"><span class="stat-value" id="statChecks">0</span><span class="stat-label">vérifications effectuées</span></div>
+  </section>
+
+  <!-- Tableau des produits -->
+  <section class="products-section">
+    <h3>Catalogue RTX 5090 <small class="muted">(trié par prix croissant — la FE se repère au prix)</small></h3>
+    <div class="table-wrap">
+      <table id="productsTable">
+        <thead>
+          <tr><th>Produit</th><th>SKU</th><th>Prix</th><th>Stock</th><th>Vendeurs</th></tr>
+        </thead>
+        <tbody id="productsBody">
+          <tr><td colspan="5" class="empty">En attente de la première vérification…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Journal -->
+  <section class="log-section">
+    <h3>Journal des vérifications</h3>
+    <ul id="logList" class="log"></ul>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

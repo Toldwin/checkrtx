@@ -1,0 +1,161 @@
+:root {
+  --bg: #0e1116;
+  --panel: #171c24;
+  --panel-2: #1d232e;
+  --border: #2a3240;
+  --text: #e8edf4;
+  --muted: #8b95a7;
+  --green: #4ade80;
+  --red: #f87171;
+  --amber: #fbbf24;
+  --accent: #76c23f;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand .logo { font-size: 28px; }
+.brand h1 { font-size: 20px; margin: 0; font-weight: 600; }
+.brand h1 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+
+.controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.controls label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.controls input {
+  width: 70px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.controls button {
+  background: var(--accent);
+  border: none;
+  color: #0c1a05;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.controls button:hover { filter: brightness(1.1); }
+
+/* Bandeau statut */
+.banner {
+  margin: 24px 24px 0;
+  padding: 20px 24px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: linear-gradient(135deg, var(--panel) 0%, var(--panel-2) 100%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.banner.waiting { border-color: var(--border); }
+.banner.available {
+  border-color: rgba(74, 222, 128, .5);
+  background: linear-gradient(135deg, #14201f 0%, #16321f 100%);
+  box-shadow: 0 0 30px rgba(74, 222, 128, .15);
+}
+.banner.error { border-color: rgba(248, 113, 113, .5); }
+
+.status-icon { font-size: 34px; }
+.banner-left { display: flex; align-items: center; gap: 16px; }
+.banner-left h2 { margin: 0 0 4px; font-size: 20px; }
+.banner-left p { margin: 0; color: var(--muted); font-size: 13px; }
+
+.banner-right { min-width: 260px; flex: 1; max-width: 380px; }
+#nextCheckLabel { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.progress { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
+#progressBar { height: 100%; width: 0%; background: var(--accent); transition: width .95s linear; }
+#lastCheck { font-size: 12px; margin-top: 6px; }
+
+/* Stats */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 20px 24px 0; }
+.stat-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stat-value { font-size: 22px; font-weight: 700; }
+.stat-label { color: var(--muted); font-size: 12px; }
+
+/* Table */
+.products-section { padding: 20px 24px 0; }
+.products-section h3, .log-section h3 { margin: 0 0 12px; font-size: 15px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+thead th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 10px 14px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+tbody td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: rgba(255, 255, 255, .03); }
+tr.fe-row { background: rgba(74, 222, 128, .06); }
+tr.fe-row td:first-child::before { content: "⭐ "; }
+td.empty { text-align: center; color: var(--muted); padding: 30px; }
+
+.badge { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.badge.ok { background: rgba(74, 222, 128, .15); color: var(--green); }
+.badge.ko { background: rgba(139, 149, 167, .15); color: var(--muted); }
+
+/* Vendeurs disponibles : puces-liens avec le prix de chaque retailer */
+td.vendors a {
+  display: inline-block;
+  margin: 0 .3em .25em 0;
+  padding: .12em .5em;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12.5px;
+  text-decoration: none;
+  color: #8ab4f8;
+}
+td.vendors a:hover { background: rgba(138, 180, 248, .12); }
+
+/* Nom de produit : lien vers la fiche NVIDIA */
+#productsTable .product-link { color: inherit; text-decoration-color: var(--muted); }
+#productsTable .product-link:hover { color: #fff; }
+
+/* Journal */
+.log-section { padding: 20px 24px 40px; }
+.log { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.log li { padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 13px; display: flex; gap: 10px; align-items: baseline; }
+.log li:last-child { border-bottom: none; }
+.log .ts { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log li.ok .msg { color: var(--green); }
+.log li.err .msg { color: var(--red); }
+
+.muted { color: var(--muted); }
+
+@media (max-width: 900px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+}

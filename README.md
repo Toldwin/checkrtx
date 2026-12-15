@@ -1,0 +1,65 @@
+# CheckRTX — surveillance RTX 5090 Founders Edition
+
+Site web qui vérifie **toutes les 20 secondes** si une RTX 5090 FE est disponible, via le web service NVIDIA :
+
+```
+https://api.nvidia.partners/edge/product/search?page=N&limit=12&locale=fr-fr&category=GPU&sorting=fp&gpu=RTX 5090
+```
+
+## Principe de détection
+
+- Toutes les cartes RTX 5090 AIB (ASUS, Gigabyte, MSI…) sont vendues **bien au-dessus de 4 000 €** (~8 400 – 10 000 €).
+- La **Founders Edition se repère par son prix < 4 000 €** et/ou par le flag `isFounderEdition` de l'API.
+- Une carte est **disponible** quand au moins un vendeur (LDLC, Materiel.net…) l'affiche `retailers[].isAvailable === true`. ⚠️ Ne pas se fier à `productAvailable` (faux partout) ni à `stock` (souvent 0 même sur des cartes achetables) : ce sont les flags par retailer qui reflètent le shop NVIDIA.
+- Quand une FE apparaît **et** qu'un de ses vendeurs l'affiche disponible, le site passe en alerte 🚨 (bandeau, titre d'onglet, bip/s).
+
+## Tableau du catalogue
+
+- Nom du produit → lien vers sa **fiche NVIDIA** (`internalLink` → marketplace.nvidia.com), comme les URL qu'on suit à la main sur le shop.
+- Colonne « Vendeurs » → chaque retailer disponible devient un **lien d'achat cliquable avec son prix** (`purchaseLink`).
+
+## Pourquoi ça marche (le point "headers navigateur")
+
+L'API NVIDIA est protégée par Akamai : les requêtes envoyées avec curl/Node (empreinte TLS non-navigateur) **time-out sans réponse**. En revanche appelées depuis un vrai navigateur (User-Agent, headers, empreinte TLS JA3/Chrome), elles passent — y compris en cross-origin depuis `http://localhost` (CORS ouverte). D'où l'architecture : **le fetch est fait directement par le navigateur de l'utilisateur**, aucun proxy serveur n'est nécessaire.
+
+- Timeout de 12 s par requête (`AbortController`) → jamais de blocage indefiniment.
+- Pagination parcourue page par page (jusqu'à épuisement, garde-fou 30 pages).
+
+## Lancer
+
+```powershell
+node server.js
+# puis ouvrir http://localhost:8080
+```
+
+(`server.js` est un serveur statique zéro-dépendance. `index.html` peut aussi être servi par n'importe quoi.)
+
+## Réglages (barre du haut)
+
+- **Intervalle** : fréquence de vérification (défaut 20 s).
+- **Seuil FE** : prix max pour qu'un produit soit considéré comme une FE (défaut 4000 €).
+- **Vérifier maintenant** : force un check immédiat.
+- **🔊/🔇 Son** : coupe/réactive la sonnerie (persisté en localStorage).
+
+## Sonnerie
+
+Quand une FE est disponible, **un bip retentit par seconde** (3 notes ascendantes) — ça n'arrive quasiment jamais, mais quand ça arrive, on l'entend. L'alarme :
+- démarre au passage en disponible et continue tant que la FE reste en stock ;
+- s'arrête dès qu'un check confirme son épuisement (ou sur coupure du mute) ;
+- n'est pas coupée par une erreur réseau — réconciliation au check suivant.
+
+L'AudioContext est partagé et résilié (`resume()`) sur première interaction ou au moment du bip (politique d'autoplay de Chrome). Le mute est persisté entre les rechargements (`localStorage`).
+
+## Fichiers
+
+| Fichier      | Rôle                                        |
+|--------------|---------------------------------------------|
+| `index.html` | Structure de la page                         |
+| `style.css`  | Thème sombre                                  |
+| `app.js`     | Polling, détection FE, alertes, UI            |
+| `server.js`  | Serveur statique minimal (`node server.js`)  |
+
+## Notes / limites
+
+- L'API peut ponctuellement renvoyer des pages en doublon (SKUs répétés) : sans incidence sur la détection.
+- Si l'API change de structure, le champ clé est `searchedProducts.productDetails[]` ; la disponibilité se lit dans `retailers[].isAvailable` (+ `purchaseLink`, `salePrice`), jamais dans `productAvailable`.
