@@ -185,10 +185,18 @@ function stopAlarm() {
   alarmTimer = null;
 }
 
-// Réconcilie alarme ↔ état FE/mute (appelé à chaque check et sur toggle mute)
+// Réconcilie alarme ↔ état FE/mute (appelé à chaque check et sur toggle mute).
+// Les changements d'état sont journalisés pour que l'on voie toujours si
+// l'alarme tourne ou a été étouffée par le mute.
 function syncAlarm(feAvailable) {
+  const wasRunning = !!alarmTimer;
   if (feAvailable && !state.muted) startAlarm();
   else stopAlarm();
+  if (!!alarmTimer !== wasRunning) {
+    addLog("info", alarmTimer
+      ? "🔊 Alarme : un bip par seconde tant qu'une FE est disponible."
+      : "🔇 Alarme coupée.");
+  }
 }
 
 /* --- Bouton mute --- */
@@ -477,6 +485,8 @@ function renderActive() {
 /* ---------- Réconciliation des disponibilités (fin de cycle + bouton test) ---
    Journaux de transition par cible, alarme bip/s si l'un des deux FE est en
    stock, popup au passage false → true, titre d'onglet. */
+let firstReconcileDone = false;
+
 function reconcileAvailability() {
   for (const t of GPU_TARGETS) {
     const g = gState(t.id);
@@ -486,11 +496,25 @@ function reconcileAvailability() {
   }
 
   const anyAvailable = GPU_TARGETS.some((t) => gState(t.id).availableNow);
+
+  // Un mute hérité (popup fermé une fois, localStorage persisté…) ne doit pas
+  // étouffer un NOUVEAU passage en stock : on réarme le son. Seul un passage
+  // détecté après le premier relevé compte — sinon un reload en plein stock
+  // remetterait la sonnerie malgré le mute persisté.
+  if (anyAvailable && !prevAnyAvailable && firstReconcileDone && state.muted) {
+    state.muted = false;
+    localStorage.setItem("checkrtx.muted", "0");
+    renderMuteBtn();
+    addLog("info", "🔊 Nouveau passage en stock — son réarmé (un mute précédent n'étouffe plus une nouvelle alerte).");
+  }
+
   syncAlarm(anyAvailable);
 
   // Popup clignotant au passage en stock (transition false → true).
   if (anyAvailable && !prevAnyAvailable) showFeAlert();
   prevAnyAvailable = anyAvailable;
+
+  firstReconcileDone = true;
 
   document.title = anyAvailable ? "✅ Founders Edition DISPONIBLE !" : "⏳ CheckRTX — surveillance…";
 }

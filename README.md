@@ -66,7 +66,9 @@ Quand une FE est disponible, **un bip retentit par seconde** (3 notes ascendante
 - s'arrête dès qu'un check confirme son épuisement (ou sur coupure du mute) ;
 - n'est pas coupée par une erreur réseau — réconciliation au check suivant.
 
-L'AudioContext est partagé et résilié (`resume()`) sur première interaction ou au moment du bip (politique d'autoplay de Chrome). Le mute est persisté entre les rechargements (`localStorage`).
+L'AudioContext est partagé et résilié (`resume()`) sur première interaction ou au moment du bip (politique d'autoplay de Chrome). Le mute est persisté entre les rechargements (`localStorage`). Les démarrêts/arrêts de l'alarme sont journalisés (🔊/🔇) pour voir toujours son état.
+
+**Réarmement automatique** : un mute hérité (popup fermé une fois, reload…) n'étouffe **pas un nouveau passage en stock** — la transition false → true réarme le son (sauf au premier relevé après un chargement, pour préserver le mute persisté).
 
 ## Popup d'alerte FE (rouge clignotant)
 
