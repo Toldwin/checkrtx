@@ -1,5 +1,7 @@
 # CheckRTX — surveillance RTX 5090 Founders Edition
 
+🔗 **Démo en ligne : https://toldwin.github.io/checkrtx/**
+
 Site web qui vérifie **toutes les 20 secondes** si une RTX 5090 FE est disponible, via le web service NVIDIA :
 
 ```
@@ -25,7 +27,7 @@ L'API NVIDIA est protégée par Akamai : les requêtes envoyées avec curl/Node 
 - Timeout de 12 s par requête (`AbortController`) → jamais de blocage indefiniment.
 - Pagination parcourue page par page (jusqu'à épuisement, garde-fou 30 pages).
 
-## Lancer
+## Lancer en local
 
 ```powershell
 node server.js
@@ -33,6 +35,16 @@ node server.js
 ```
 
 (`server.js` est un serveur statique zéro-dépendance. `index.html` peut aussi être servi par n'importe quoi.)
+
+## Déploiement (GitHub Pages)
+
+Le site est un frontend pur : aucun backend nécessaire, GitHub Pages suffit.
+
+- Dépôt : https://github.com/Toldwin/checkrtx
+- Site : **https://toldwin.github.io/checkrtx/** (Pages servies depuis `main:/`)
+- Le fetch cross-origin vers l'API NVIDIA fonctionne aussi depuis `*.github.io` (CORS ouverte, empreinte TLS Chrome acceptée par Akamai) — vérifié en conditions réelles.
+
+Mise à jour : pousser sur `main`, Pages se redéploie automatiquement.
 
 ## Réglages (barre du haut)
 
