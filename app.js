@@ -36,6 +36,7 @@ const state = {
   checkCount: 0,
   lastCheckAt: null,
   fetching: false,
+  changes: [], // historique des changements du catalogue (restauré au démarrage)
   /* Un état par cible : seuil (éditable), derniers produits, candidats FE, dispo */
   gpus: Object.fromEntries(GPU_TARGETS.map((t) => [t.id, {
     threshold: t.defaultThreshold,
@@ -70,6 +71,8 @@ const els = {
   feAlertClose: $("feAlertClose"),
   simBtn: $("simBtn"),
   logList: $("logList"),
+  changeList: $("changeList"),
+  clearChangesBtn: $("clearChangesBtn"),
   intervalInput: $("intervalInput"),
   thresholdInput: $("thresholdInput"),
   checkNowBtn: $("checkNowBtn"),
@@ -138,6 +141,120 @@ function addLog(kind, message) {
   els.logList.prepend(li);
   while (els.logList.children.length > MAX_LOG) els.logList.lastChild.remove();
 }
+
+/* ---------- Changements du catalogue : ajouts / suppressions / prix ----------
+   Chaque cycle compare le relevé au snapshot précédent de la cible (clé = lien
+   interne produit, sinon SKU). Seuls les VRAIS changements sont journalisés —
+   un simple refresh ne génère rien. L'historique est persisté en localStorage :
+   il survit aux rechargements ; un snapshot par GPU permet de comparer avec le
+   dernier relevé connu, même après fermeture de la page. Les cartes simulées
+   (bouton de test) sont exclues de l'historique. */
+const MAX_CHANGES = 200;
+
+function productKey(p) {
+  if (p.internalLink) return "u:" + String(p.internalLink).split("?")[0];
+  if (p.productSKU) return "s:" + String(p.productSKU).trim();
+  return "n:" + String(p.displayName || p.productTitle || "?").trim().toLowerCase();
+}
+
+function productName(p) {
+  return p.displayName || p.productTitle || ("SKU " + (p.productSKU || "?"));
+}
+
+const CHANGE_META = {
+  add: { icon: "➕", label: "Ajout" },
+  remove: { icon: "➖", label: "Suppression" },
+  price: { icon: "💰", label: "Prix" },
+};
+
+function changeMsg(c) {
+  const m = CHANGE_META[c.kind] || { icon: "•", label: "Changement" };
+  const head = `${m.icon} ${m.label} (${c.gpu})`;
+  if (c.kind === "price") {
+    return `${head} — <strong>${escHtml(c.name)}</strong> · ${fmtPrice(c.from)} → ${fmtPrice(c.to)}`;
+  }
+  const price = Number.isFinite(c.price) ? ` (${fmtPrice(c.price)})` : "";
+  return `${head} — <strong>${escHtml(c.name)}</strong>${price}`;
+}
+
+function changeLi(c) {
+  const li = document.createElement("li");
+  li.className = "chg chg-" + c.kind;
+  li.innerHTML = `<span class="ts">${fmtTime(new Date(c.ts))}</span><span class="msg"></span>`;
+  li.querySelector(".msg").innerHTML = changeMsg(c);
+  return li;
+}
+
+function renderChangesList() {
+  els.changeList.innerHTML = "";
+  if (!state.changes.length) {
+    const li = document.createElement("li");
+    li.className = "chg placeholder";
+    li.innerHTML = '<span class="ts"></span><span class="msg">Aucun changement enregistré pour l\'instant — les ajouts, suppressions et changements de prix du catalogue s\'afficheront ici (historique conservé entre les rechargements).</span>';
+    els.changeList.appendChild(li);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const c of state.changes) frag.appendChild(changeLi(c));
+  els.changeList.appendChild(frag);
+}
+
+function recordChange(target, kind, extra) {
+  const entry = Object.assign({ ts: Date.now(), gpu: target.gpu, kind }, extra);
+  state.changes.unshift(entry);
+  if (state.changes.length > MAX_CHANGES) state.changes.length = MAX_CHANGES;
+  localStorage.setItem("checkrtx.changes", JSON.stringify(state.changes));
+
+  const placeholder = els.changeList.firstElementChild;
+  if (placeholder && placeholder.classList.contains("placeholder")) placeholder.remove();
+  els.changeList.prepend(changeLi(entry));
+}
+
+function persistSnapshots() {
+  const out = {};
+  for (const t of GPU_TARGETS) {
+    const g = gState(t.id);
+    if (g.snapshot) out[t.id] = g.snapshot;
+  }
+  localStorage.setItem("checkrtx.snapshots", JSON.stringify(out));
+}
+
+/* Comparaison au snapshot précédent : enregistre les ajouts, suppressions et
+   changements de prix, puis remplace le snapshot par le relevé courant. */
+function diffCatalog(target) {
+  const g = gState(target.id);
+  const prev = g.snapshot;
+  const next = {};
+  for (const p of g.products) {
+    if (p.__sim) continue; // carte de simulation : exclue de l'historique
+    next[productKey(p)] = { name: productName(p), price: parsePrice(p.productPrice) };
+  }
+
+  if (!prev) {
+    addLog("info", `📌 Référence ${target.gpu} établie (${Object.keys(next).length} produits suivis).`);
+  } else {
+    for (const [key, cur] of Object.entries(next)) {
+      const old = prev[key];
+      if (!old) recordChange(target, "add", { name: cur.name, price: cur.price });
+      else if (Number.isFinite(old.price) && Number.isFinite(cur.price)
+        && Math.abs(old.price - cur.price) > 0.001) {
+        recordChange(target, "price", { name: cur.name, from: old.price, to: cur.price });
+      }
+    }
+    for (const [key, old] of Object.entries(prev)) {
+      if (!next[key]) recordChange(target, "remove", { name: old.name });
+    }
+  }
+
+  g.snapshot = next;
+  persistSnapshots();
+}
+
+els.clearChangesBtn.addEventListener("click", () => {
+  state.changes = [];
+  localStorage.removeItem("checkrtx.changes");
+  renderChangesList();
+});
 
 /* ---------- Son : bip par seconde quand la FE est dispo + bouton mute ---------- */
 let audioCtx = null;
@@ -535,6 +652,7 @@ async function runCheck() {
     try {
       g.products = await fetchAllProducts(target.gpu);
       computeFe(g);
+      diffCatalog(target); // ajouts / suppressions / changements de prix vs snapshot précédent
       g.fetchedAt = new Date();
       return { target, ok: true };
     } catch (e) {
@@ -609,6 +727,20 @@ els.thresholdInput.addEventListener("change", () => {
 els.checkNowBtn.addEventListener("click", runCheck);
 
 /* ---------- Démarrage ---------- */
+// Restauration de l'historique des changements + snapshots du cycle précédent
+// (comparaison possible avec le dernier relevé connu, même après fermeture).
+try {
+  const saved = JSON.parse(localStorage.getItem("checkrtx.changes") || "[]");
+  if (Array.isArray(saved)) state.changes = saved.filter((c) => c && CHANGE_META[c.kind]);
+} catch (_) {}
+try {
+  const snaps = JSON.parse(localStorage.getItem("checkrtx.snapshots") || "{}");
+  for (const t of GPU_TARGETS) {
+    if (snaps && snaps[t.id]) gState(t.id).snapshot = snaps[t.id];
+  }
+} catch (_) {}
+renderChangesList();
+
 setActiveGpu(state.activeGpu); // synchronise classes d'onglets + champ seuil de l'onglet restauré
 addLog("info", "Démarrage de la surveillance RTX 5090 & 5080 FE (toutes les 20 s).");
 runCheck();

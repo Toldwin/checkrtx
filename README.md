@@ -78,6 +78,12 @@ Au passage en stock d'une FE (transition false → true, y compris au premier re
 - Fermer le popup **coupe l'alarme sonore** (mute persisté en localStorage) — réactivable via le bouton 🔊 Son.
 - Le popup ne se re-déclenche pas à chaque check : il attend une **nouvelle** transition (FE repassée en épuisement puis remise en stock).
 
+## Changements du catalogue (historique persisté)
+
+- À chaque cycle, le relevé est comparé au **snapshot précédent** de la cible (clé = lien interne produit, sinon SKU) : **ajouts ➕**, **suppressions ➖** et **changements de prix 💰** sont journalisés dans « Changements du catalogue ». Un simple refresh ne génère aucune entrée — seuls les vrais changements comptent.
+- L'historique est **persisté en localStorage** (`checkrtx.changes`, 200 dernières entrées) : il survit aux rechargements ; un snapshot par GPU (`checkrtx.snapshots`) permet de comparer avec le dernier relevé connu, **même après fermeture de la page**. Les cartes simulées (bouton de test) sont exclues.
+- « Effacer » vide l'historique persisté.
+
 ## Bouton de test (pied de page, discret)
 
 - « 🧪 Tester l'alerte » (petit bouton atténué sous le journal) : déclare une FE disponible sur **l'onglet affiché** sans attendre le stock réel — déclenche immédiatement le popup clignotant + l'alarme.
